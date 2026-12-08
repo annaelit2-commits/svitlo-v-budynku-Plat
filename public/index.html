@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Світло в будинку</title>
+<meta name="description" content="Браузерна гра: протримай будинок до ранку з одним генератором. Без реклами та інтернету.">
+<meta name="theme-color" content="#0b1026">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Світло в будинку">
+<meta property="og:description" content="Протримайся до ранку з одним генератором!">
+<meta property="og:image" content="https://svitlo-v-budynku.pages.dev/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+
+<!-- =====================================================
+     ГРА «СВІТЛО В БУДИНКУ»
+     Домашнє завдання з інформатики, 8 клас
+     Мови: HTML (структура), CSS (вигляд), JavaScript (логіка)
+     ===================================================== -->
+
+<style>
+/* ---------- 1. Загальні налаштування та кольори ---------- */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #0b1026;        /* фон сторінки */
+  --panel: #151b3d;     /* фон панелей */
+  --panel2: #1e2550;
+  --text: #eef1ff;
+  --muted: #9aa3c7;
+  --yellow: #ffd54a;    /* колір світла */
+  --green: #4ade80;
+  --red: #f87171;
+  --orange: #fb923c;
+  --w: clamp(74px, 22vw, 108px); /* розмір вікна квартири */
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  user-select: none;
+}
+
+#game {
+  width: 100%;
+  max-width: 980px;
+  padding: 12px;
+  position: relative;
+}
+
+button { font-family: inherit; cursor: pointer; }
+
+/* ---------- 2. Верхня панель (HUD) ---------- */
+.hud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+  background: var(--panel);
+  border-radius: 14px;
+  padding: 10px 14px;
+}
+.hud-item { display: flex; flex-direction: column; min-width: 64px; }
+.label {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+.value { font-size: 20px; font-weight: 700; }
+.hud-buttons { margin-left: auto; display: flex; gap: 6px; }
+.icon-btn {
+  width: 40px; height: 40px;
+  border-radius: 10px;
+  border: 1px solid #ffffff22;
+  background: var(--panel2);
+  color: var(--text);
+  font-size: 18px;
+  transition: transform .1s, background .2s;
+}
+.icon-btn:hover { background: #2a3270; }
+.icon-btn:active { transform: scale(.92); }
+
+/* Комбо світиться, коли множник більший за 1 */
+#combo.hot { color: var(--yellow); text-shadow: 0 0 10px #ffd54a99; }
+
+/* Смужка «скільки ночі минуло» */
+.night-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 18px;
+}
+.night-track {
+  flex: 1;
+  height: 8px;
+  background: var(--panel);
+  border-radius: 4px;
+  overflow: hidden;
+}
+#nightBar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #6366f1, #f472b6, #fb923c);
+}
+
+/* ---------- 3. Сцена: небо, місяць, будинок ---------- */
+.scene {
+  position: relative;
+  margin-top: 10px;
+  padding-top: 90px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(#050817, #141b45 65%, #232a5c);
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  min-height: 470px;
+}
+
+/* Світанок: шар, що поступово проявляється наприкінці ночі */
+.dawn-layer {
+  position: absolute; inset: 0;
+  background: linear-gradient(#ffffff00 20%, #f472b655 65%, #fb923caa);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1s;
+}
+
+.star {
+  position: absolute;
+  background: white;
+  border-radius: 50%;
+  animation: twinkle 3s infinite;
+}
+@keyframes twinkle { 50% { opacity: .2; } }
+
+.moon {
+  position: absolute;
+  top: 26px;
+  left: 80%;
+  width: 54px; height: 54px;
+  border-radius: 50%;
+  background: #fdf6d8;
+  box-shadow: 0 0 30px #fdf6d888, inset -10px -6px 0 #e7dcae;
+  transition: left 1s linear;
+}
+
+.ground {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 26px;
+  background: #1c3a26;
+  border-top: 4px solid #25502f;
+}
+
+.building {
+  position: relative;
+  z-index: 2;
+  background: linear-gradient(90deg, #3a3350, #4a4266 50%, #3a3350);
+  padding: 22px 22px 0;
+  border-radius: 6px 6px 0 0;
+  margin-bottom: 26px;
+  box-shadow: 0 0 40px #0008;
+}
+/* Дах — трикутник, зроблений через clip-path */
+.roof {
+  position: absolute;
+  left: -16px; right: -16px;
+  top: -54px;
+  height: 56px;
+  background: #5a2f3b;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.antenna {
+  position: absolute;
+  top: -86px; left: 70%;
+  width: 4px; height: 40px;
+  background: #888;
+}
+.antenna::before {
+  content: "";
+  position: absolute;
+  top: 0; left: -10px;
+  width: 24px; height: 4px;
+  background: #888;
+}
+
+.windows {
+  display: grid;
+  grid-template-columns: repeat(3, var(--w));
+  gap: 16px;
+}
+.door {
+  width: 46px; height: 64px;
+  margin: 18px auto 0;
+  background: #2a1f2f;
+  border: 4px solid #6b4f3a;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+}
+
+/* ---------- 4. Вікно квартири та його стани ---------- */
+.window {
+  position: relative;
+  width: var(--w);
+  height: calc(var(--w) * .85);
+  background: #121733;
+  border: 4px solid #6a5f86;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(var(--w) * .36);
+  cursor: pointer;
+  transition: background .25s, box-shadow .25s, transform .1s;
+}
+.window:hover { filter: brightness(1.15); }
+.window:active { transform: scale(.95); }
+
+/* Номер квартири (клавіша 1–9) */
+.window .num {
+  position: absolute;
+  top: 2px; left: 5px;
+  font-size: 11px;
+  color: #ffffff66;
+}
+/* Значок потужності для «важких» приладів */
+.window .badge {
+  position: absolute;
+  top: 3px; right: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--yellow);
+  background: #000a;
+  border-radius: 6px;
+  padding: 0 4px;
+}
+.window .badge:empty { display: none; }
+
+/* Смужка таймера всередині вікна */
+.window .timer {
+  position: absolute;
+  left: 5px; right: 5px; bottom: 5px;
+  height: 6px;
+  background: #0007;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.window .timer i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--green);
+}
+.window.sleep .timer,
+.window.waste .timer,
+.window.angry .timer { visibility: hidden; }
+
+/* Стан «чекає світла» — вікно блимає */
+.window.wait {
+  border-color: var(--orange);
+  animation: ask 1s infinite;
+}
+@keyframes ask {
+  50% { box-shadow: 0 0 16px #fb923caa; border-color: #ffc38f; }
+}
+
+/* Стан «світло горить» */
+.window.lit {
+  background: radial-gradient(circle, #fff7c7, #ffd54a 75%);
+  box-shadow: 0 0 30px #ffd54aaa;
+}
+.window.lit .num { color: #0007; }
+
+/* Стан «світло горить даремно» — мешканці вже сплять */
+.window.waste {
+  background: radial-gradient(circle, #fff1b3, #d9a93a 75%);
+  box-shadow: 0 0 18px #ffd54a55;
+}
+.window.waste .num { color: #0007; }
+.window.waste .icon { animation: sleepy 1.6s infinite; }
+@keyframes sleepy { 50% { transform: translateY(-4px) rotate(-8deg); } }
+
+/* Стан «мешканці розсердилися» */
+.window.angry {
+  background: #5a1a1a;
+  border-color: var(--red);
+  animation: shake .4s;
+}
+.shake { animation: shake .35s; }
+@keyframes shake {
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(3px); }
+}
+
+/* Спливаючі написи «+10», «-❤️» */
+.float {
+  position: absolute;
+  left: 50%; top: 5%;
+  transform: translateX(-50%);
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 2px 4px #000;
+  z-index: 5;
+  animation: floatUp 1.1s forwards;
+}
+@keyframes floatUp {
+  to { transform: translate(-50%, -55px); opacity: 0; }
+}
+
+/* ---------- 5. Каністра з пальним ---------- */
+.canister {
+  position: absolute;
+  z-index: 6;
+  width: 58px; height: 58px;
+  border-radius: 50%;
+  border: 3px solid var(--yellow);
+  background: #2b1d0a;
+  font-size: 30px;
+  animation: pulse .8s infinite;
+}
+.canister.hidden { display: none; }
+@keyframes pulse {
+  50% { transform: scale(1.12); box-shadow: 0 0 20px var(--yellow); }
+}
+
+/* ---------- 6. Панель генератора ---------- */
+.generator {
+  margin-top: 10px;
+  background: var(--panel);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr auto;
+  gap: 14px;
+  align-items: center;
+}
+.meter-label {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+.meter-label b { color: var(--text); }
+.segments { display: flex; gap: 4px; }
+.seg {
+  flex: 1;
+  height: 14px;
+  border-radius: 3px;
+  background: #2a3160;
+}
+.seg.over { background: #3d2236; }
+.seg.on { background: var(--yellow); box-shadow: 0 0 6px #ffd54a88; }
+.seg.over.on { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+.bar {
+  height: 14px;
+  background: #2a3160;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.fill { height: 100%; width: 0%; transition: width .2s; }
+.fill.heat { background: linear-gradient(90deg, #facc15, #f97316, #ef4444); }
+.fill.fuel { background: var(--green); }
+.fill.fuel.low { background: var(--red); animation: lowFuel .6s infinite; }
+@keyframes lowFuel { 50% { opacity: .4; } }
+
+.gen-status {
+  font-weight: 700;
+  font-size: 14px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #16351f;
+  color: var(--green);
+  white-space: nowrap;
+  text-align: center;
+  min-width: 150px;
+}
+.gen-status.warn { background: #3d2a0f; color: var(--orange); }
+.gen-status.bad  { background: #3d1515; color: var(--red); }
+
+/* ---------- 7. Повідомлення (toast) ---------- */
+.toast {
+  position: absolute;
+  top: 70px; left: 50%;
+  transform: translate(-50%, -20px);
+  background: #000c;
+  border: 1px solid #ffffff33;
+  padding: 10px 18px;
+  border-radius: 12px;
+  font-weight: 600;
+  z-index: 15;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .25s, transform .25s;
+  text-align: center;
+  max-width: 90%;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- 8. Вікна меню, паузи, кінця гри ---------- */
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: #05081ce6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 20;
+}
+.overlay.hidden { display: none; }
+.card {
+  background: var(--panel);
+  border: 1px solid #ffffff1a;
+  border-radius: 20px;
+  padding: 24px;
+  width: 100%;
+  max-width: 580px;
+  max-height: 100%;
+  overflow: auto;
+  text-align: center;
+  animation: appear .3s;
+}
+@keyframes appear { from { transform: scale(.9); opacity: 0; } }
+.card h1 { font-size: 30px; margin-bottom: 6px; }
+.card h2 { font-size: 26px; margin-bottom: 10px; }
+.subtitle { color: var(--muted); margin-bottom: 16px; }
+.rules {
+  text-align: left;
+  list-style: none;
+  background: var(--panel2);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.rules li { margin: 4px 0; }
+.levels { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.btn {
+  border: none;
+  border-radius: 12px;
+  padding: 12px 18px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #111;
+  background: var(--yellow);
+  transition: transform .1s, filter .2s;
+  min-width: 140px;
+}
+.btn:hover { filter: brightness(1.1); }
+.btn:active { transform: scale(.95); }
+.btn small { display: block; font-weight: 500; font-size: 12px; opacity: .75; }
+.btn.green { background: var(--green); }
+.btn.red { background: var(--red); }
+.btn.ghost { background: var(--panel2); color: var(--text); border: 1px solid #ffffff33; }
+.hint { margin-top: 14px; font-size: 12px; color: var(--muted); }
+
+.stars-result { font-size: 40px; margin: 6px 0 12px; letter-spacing: 6px; }
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.stat {
+  background: var(--panel2);
+  border-radius: 10px;
+  padding: 8px;
+}
+.stat b { display: block; font-size: 22px; }
+.stat span { font-size: 12px; color: var(--muted); }
+.new-record { color: var(--yellow); font-weight: 700; margin-bottom: 10px; }
+
+/* ---------- 9. Адаптація під телефон ---------- */
+@media (max-width: 640px) {
+  .generator { grid-template-columns: 1fr 1fr; }
+  .gen-status { grid-column: 1 / -1; }
+  .value { font-size: 17px; }
+  .windows { gap: 10px; }
+  .building { padding: 18px 14px 0; }
+  .stats { grid-template-columns: 1fr 1fr; }
+}
+.ico{width:1em;height:1em;display:inline-block;vertical-align:-.12em}
+.ico.dim{opacity:.25;filter:grayscale(1)}
+.canister .ico{width:30px;height:30px}
+</style>
+</head>
+
+<body>
+<!-- SVG-іконки замість емодзі: однаково виглядають на всіх пристроях -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-lamp" viewBox="0 0 64 64"><circle cx="32" cy="26" r="16" fill="#ffd54a"/><path d="M26 40h12v6a6 6 0 0 1-12 0z" fill="#9aa3c7"/><rect x="26" y="50" width="12" height="5" rx="2" fill="#6a5f86"/><path d="M27 24q5-6 10 0" stroke="#fff7c7" stroke-width="3" fill="none" stroke-linecap="round"/></symbol><symbol id="i-tv" viewBox="0 0 64 64"><rect x="6" y="12" width="52" height="36" rx="6" fill="#334155"/><rect x="11" y="17" width="42" height="26" rx="3" fill="#38bdf8"/><path d="M15 22h12" stroke="#e0f2fe" stroke-width="3" stroke-linecap="round"/><path d="M22 48l-6 8M42 48l6 8" stroke="#94a3b8" stroke-width="4" stroke-linecap="round"/></symbol><symbol id="i-laptop" viewBox="0 0 64 64"><rect x="12" y="12" width="40" height="28" rx="4" fill="#475569"/><rect x="16" y="16" width="32" height="20" rx="2" fill="#a5b4fc"/><path d="M4 44h56l-4 8H8z" fill="#94a3b8"/></symbol><symbol id="i-plug" viewBox="0 0 64 64"><rect x="18" y="22" width="28" height="22" rx="8" fill="#64748b"/><path d="M25 22V10M39 22V10" stroke="#cbd5e1" stroke-width="5" stroke-linecap="round"/><path d="M32 44v12" stroke="#64748b" stroke-width="6" stroke-linecap="round"/><path d="M34 27l-6 8h5l-3 7 8-10h-5z" fill="#ffd54a"/></symbol><symbol id="i-stove" viewBox="0 0 64 64"><rect x="8" y="8" width="48" height="48" rx="6" fill="#e2e8f0"/><circle cx="22" cy="22" r="7" fill="#ef4444"/><circle cx="42" cy="22" r="7" fill="#f97316"/><circle cx="22" cy="42" r="7" fill="#f97316"/><circle cx="42" cy="42" r="7" fill="#ef4444"/></symbol><symbol id="i-washer" viewBox="0 0 64 64"><rect x="10" y="6" width="44" height="52" rx="6" fill="#e2e8f0"/><circle cx="32" cy="36" r="15" fill="#94a3b8"/><circle cx="32" cy="36" r="10" fill="#38bdf8"/><circle cx="18" cy="14" r="3" fill="#f43f5e"/><rect x="26" y="11" width="22" height="6" rx="3" fill="#cbd5e1"/></symbol><symbol id="i-heart" viewBox="0 0 64 64"><path d="M32 56S6 40 6 22a13 13 0 0 1 26-4 13 13 0 0 1 26 4c0 18-26 34-26 34z" fill="#f43f5e"/><path d="M14 20q2-6 8-6" stroke="#fda4af" stroke-width="3" fill="none" stroke-linecap="round"/></symbol><symbol id="i-fuel" viewBox="0 0 64 64"><rect x="12" y="16" width="36" height="42" rx="6" fill="#ef4444"/><path d="M20 16l6-8h14v8" fill="none" stroke="#b91c1c" stroke-width="5" stroke-linejoin="round"/><path d="M48 24h8v12h-8z" fill="#b91c1c"/><path d="M30 28q-8 10 0 16 8-6 0-16z" fill="#fff"/></symbol></svg>
+<div id="game">
+
+  <!-- ===== Верхня панель ===== -->
+  <header class="hud">
+    <div class="hud-item"><span class="label">Час</span><span class="value" id="clock">20:00</span></div>
+    <div class="hud-item"><span class="label">Бали</span><span class="value" id="score">0</span></div>
+    <div class="hud-item"><span class="label">Комбо</span><span class="value" id="combo">x1</span></div>
+    <div class="hud-item"><span class="label">Життя</span><span class="value" id="hearts">❤️❤️❤️</span></div>
+    <div class="hud-buttons">
+      <button class="icon-btn" id="btnPause" title="Пауза (пробіл)">⏸</button>
+      <button class="icon-btn" id="btnSound" title="Звук">🔊</button>
+    </div>
+  </header>
+
+  <div class="night-progress">
+    🌙 <div class="night-track"><div id="nightBar"></div></div> 🌅
+  </div>
+
+  <!-- ===== Сцена з будинком ===== -->
+  <main class="scene" id="scene">
+    <div id="stars"></div>
+    <div class="moon" id="moon"></div>
+    <div class="dawn-layer" id="dawn"></div>
+
+    <div class="building">
+      <div class="antenna"></div>
+      <div class="roof"></div>
+      <div class="windows" id="windows"></div>
+      <div class="door"></div>
+    </div>
+
+    <div class="ground"></div>
+    <button class="canister hidden" id="canister" title="Підібрати пальне"><svg class="ico"><use href="#i-fuel"/></svg></button>
+  </main>
+
+  <!-- ===== Панель генератора ===== -->
+  <section class="generator">
+    <div>
+      <div class="meter-label">⚡ Навантаження: <b id="loadText">0 / 5</b></div>
+      <div class="segments" id="loadSegments"></div>
+    </div>
+    <div>
+      <div class="meter-label">🌡️ Температура</div>
+      <div class="bar"><div class="fill heat" id="heatBar"></div></div>
+    </div>
+    <div>
+      <div class="meter-label">⛽ Пальне</div>
+      <div class="bar"><div class="fill fuel" id="fuelBar"></div></div>
+    </div>
+    <div class="gen-status" id="genStatus">✅ Працює</div>
+  </section>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- ===== Стартове меню ===== -->
+  <div class="overlay" id="menu">
+    <div class="card">
+      <h1>💡 Світло в будинку</h1>
+      <p class="subtitle">Ніч, вимкнули світло. У тебе є лише один генератор на весь будинок. Протримайся до ранку!</p>
+      <ul class="rules">
+        <li>🟧 <b>Вікно блимає</b> — мешканці просять світло. Клікни, щоб увімкнути.</li>
+        <li>⏳ Поки вони чекають, тане смужка терпіння. Не встиг — <b>мінус життя</b> ❤️.</li>
+        <li>⚡ Генератор тягне обмежену кількість приладів. Плита 🍳 і пралка 🧺 беруть <b>по 2</b>.</li>
+        <li>🌡️ Перевантажиш — генератор <b>перегріється</b> і вимкне весь будинок.</li>
+        <li>😴 Мешканці заснули, а світло горить? Вимкни — <b>+5 за економію</b>.</li>
+        <li>⛽ Пальне закінчується — лови каністри, що з'являються на екрані.</li>
+        <li>🔥 Обслуговуй без помилок — росте <b>комбо</b> і множник балів.</li>
+      </ul>
+      <div class="levels">
+        <button class="btn green" data-level="easy">Легко<small id="best-easy">Рекорд: 0</small></button>
+        <button class="btn" data-level="normal">Нормально<small id="best-normal">Рекорд: 0</small></button>
+        <button class="btn red" data-level="hard">Складно<small id="best-hard">Рекорд: 0</small></button>
+      </div>
+      <p class="hint">Клавіші: <b>1–9</b> — квартири, <b>пробіл</b> — пауза. На телефоні просто натискай на вікна.</p>
+    </div>
+  </div>
+
+  <!-- ===== Пауза ===== -->
+  <div class="overlay hidden" id="pauseScreen">
+    <div class="card">
+      <h2>⏸ Пауза</h2>
+      <p class="subtitle">Мешканці чекають…</p>
+      <div class="levels">
+        <button class="btn green" id="btnResume">Продовжити</button>
+        <button class="btn ghost" id="btnToMenu">У меню</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Кінець гри ===== -->
+  <div class="overlay hidden" id="endScreen">
+    <div class="card">
+      <h2 id="endTitle">Ранок настав!</h2>
+      <p class="subtitle" id="endText"></p>
+      <div class="stars-result" id="endStars"></div>
+      <div class="new-record" id="endRecord"></div>
+      <div class="stats" id="endStats"></div>
+      <div class="levels">
+        <button class="btn green" id="btnAgain">Грати ще раз</button>
+        <button class="btn ghost" id="btnMenu">Меню</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* =====================================================
+   ЛОГІКА ГРИ (JavaScript)
+   ===================================================== */
+
+// ---------- 1. Налаштування ----------
+
+// Рівні складності: потужність генератора, терпіння мешканців,
+// як часто приходять прохання, як швидко витрачається пальне
+const DIFFICULTY = {
+  easy:   { capacity: 6, patience: 10,  spawnMin: 2.8, spawnMax: 4.6, fuelUse: 0.5  },
+  normal: { capacity: 5, patience: 8,   spawnMin: 2.4, spawnMax: 4.0, fuelUse: 0.65 },
+  hard:   { capacity: 5, patience: 6.5, spawnMin: 2.2, spawnMax: 3.6, fuelUse: 0.8  }
+};
+
+// Прилади, які хочуть увімкнути мешканці
+const DEVICES = [
+  { icon: "lamp", name: "Лампа",          power: 1, minTime: 5, maxTime: 8,  heavy: false },
+  { icon: "tv", name: "Телевізор",      power: 1, minTime: 6, maxTime: 9,  heavy: false },
+  { icon: "laptop", name: "Ноутбук",        power: 1, minTime: 7, maxTime: 10, heavy: false },
+  { icon: "plug", name: "Зарядка",        power: 1, minTime: 4, maxTime: 6,  heavy: false },
+  { icon: "stove", name: "Плита",          power: 2, minTime: 4, maxTime: 6,  heavy: true  },
+  { icon: "washer", name: "Пральна машина", power: 2, minTime: 6, maxTime: 8,  heavy: true  }
+];
+
+const NIGHT_LENGTH = 120;  // тривалість ночі в секундах (з 20:00 до 08:00)
+const APARTMENTS = 9;      // кількість квартир
+const MAX_HEARTS = 3;      // кількість життів
+
+// ---------- 2. Допоміжні функції ----------
+
+const $ = (id) => document.getElementById(id);
+
+// SVG-іконка зі спрайту; якщо такої немає — показуємо текст (емодзі)
+const ICONS = ["lamp","tv","laptop","plug","stove","washer","heart","fuel"];
+const ico = (n, cls = "") => `<svg class="ico ${cls}"><use href="#i-${n}"/></svg>`;
+const iconHtml = (k) => ICONS.includes(k) ? ico(k) : k;
+
+// Випадкове дробове число від a до b
+function rand(a, b) {
+  return a + Math.random() * (b - a);
+}
+
+// Випадковий елемент масиву
+function pick(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+// ---------- 3. Звуки (генеруються кодом, файли не потрібні) ----------
+
+let soundOn = true;
+let audioCtx = null;
+
+function beep(freq, duration, type = "sine", volume = 0.08) {
+  if (!soundOn) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  } catch (e) {
+    // якщо браузер не підтримує звук — просто граємо без нього
+  }
+}
+
+const sounds = {
+  on:      () => beep(660, 0.12, "triangle"),
+  off:     () => beep(330, 0.12, "triangle"),
+  request: () => beep(520, 0.08, "sine", 0.05),
+  success: () => { beep(784, 0.1); setTimeout(() => beep(1046, 0.15), 90); },
+  error:   () => beep(140, 0.25, "square", 0.06),
+  alarm:   () => beep(900, 0.08, "sawtooth", 0.04),
+  fuel:    () => { beep(440, 0.08); setTimeout(() => beep(660, 0.08), 70); setTimeout(() => beep(880, 0.12), 140); },
+  win:     () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.2), i * 140)),
+  lose:    () => [400, 300, 200].forEach((f, i) => setTimeout(() => beep(f, 0.3, "square", 0.05), i * 200))
+};
+
+// ---------- 4. Рекорди (зберігаються в браузері) ----------
+
+function getBest(level) {
+  try {
+    return parseInt(localStorage.getItem("svitlo-best-" + level)) || 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function setBest(level, value) {
+  try {
+    localStorage.setItem("svitlo-best-" + level, value);
+  } catch (e) { /* немає доступу до сховища — нічого страшного */ }
+}
+
+// ---------- 5. Стан гри ----------
+
+let game = null;  // тут зберігається все про поточну гру
+let loopId = 0;   // номер ігрового циклу (щоб не запустити два одночасно)
+
+// ---------- 6. Створення елементів на сторінці ----------
+
+// Зірки на небі
+function createStars() {
+  const box = $("stars");
+  for (let i = 0; i < 70; i++) {
+    const star = document.createElement("div");
+    star.className = "star";
+    const size = Math.random() * 2 + 1;
+    star.style.width = size + "px";
+    star.style.height = size + "px";
+    star.style.left = Math.random() * 100 + "%";
+    star.style.top = Math.random() * 55 + "%";
+    star.style.animationDelay = Math.random() * 3 + "s";
+    box.appendChild(star);
+  }
+}
+
+// Вікна квартир — повертає масив об'єктів-квартир
+function createWindows() {
+  const box = $("windows");
+  box.innerHTML = "";
+  const apartments = [];
+
+  for (let i = 0; i < APARTMENTS; i++) {
+    const el = document.createElement("div");
+    el.className = "window sleep";
+    el.innerHTML = `
+      <span class="num">${i + 1}</span>
+      <span class="badge"></span>
+      <span class="icon"></span>
+      <div class="timer"><i></i></div>`;
+    el.addEventListener("click", () => toggleApartment(i));
+    box.appendChild(el);
+
+    apartments.push({
+      state: "sleep",   // sleep | wait | lit | waste | angry
+      device: null,     // який прилад хочуть увімкнути
+      patience: 0,      // скільки ще чекатимуть
+      patienceMax: 1,
+      timeLeft: 0,      // скільки ще потрібне світло
+      timeTotal: 1,
+      angryTimer: 0,
+      el: el,
+      iconEl: el.querySelector(".icon"),
+      badgeEl: el.querySelector(".badge"),
+      barEl: el.querySelector(".timer i")
+    });
+  }
+  return apartments;
+}
+
+// Сегменти шкали навантаження (останні 3 — червона зона перевантаження)
+function createLoadSegments(capacity) {
+  const box = $("loadSegments");
+  box.innerHTML = "";
+  for (let i = 0; i < capacity + 3; i++) {
+    const seg = document.createElement("div");
+    seg.className = "seg" + (i >= capacity ? " over" : "");
+    box.appendChild(seg);
+  }
+}
+
+// ---------- 7. Ефекти: спливаючий текст, повідомлення, тряска ----------
+
+function floatText(el, text, color) {
+  const span = document.createElement("span");
+  span.className = "float";
+  span.textContent = text;
+  span.style.color = color;
+  el.appendChild(span);
+  setTimeout(() => span.remove(), 1100);
+}
+
+let toastTimer = null;
+function toast(message) {
+  const t = $("toast");
+  t.textContent = message;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2000);
+}
+
+function shake(el) {
+  el.classList.remove("shake");
+  void el.offsetWidth; // перезапуск анімації
+  el.classList.add("shake");
+}
+
+// ---------- 8. Початок гри ----------
+
+function startGame(level) {
+  const cfg = DIFFICULTY[level];
+
+  game = {
+    level: level,
+    cfg: cfg,
+    running: true,
+    paused: false,
+    time: 0,
+    score: 0,
+    hearts: MAX_HEARTS,
+    combo: 0,
+    lastMult: 1,
+    fuel: 100,
+    heat: 0,
+    cooling: 0,          // скільки секунд генератор охолоджується
+    fuelEmpty: false,
+    alarmTimer: 0,
+    spawnTimer: 1.2,
+    canisterTimer: rand(10, 14),
+    canisterLife: 0,
+    apartments: createWindows(),
+    stats: { served: 0, angry: 0, refuels: 0, overheats: 0, saved: 0 }
+  };
+
+  createLoadSegments(cfg.capacity);
+  $("canister").classList.add("hidden");
+  $("menu").classList.add("hidden");
+  $("endScreen").classList.add("hidden");
+  $("pauseScreen").classList.add("hidden");
+
+  // Перші два прохання з'являються одразу
+  spawnRequest();
+  spawnRequest();
+  toast("Ніч почалася. Протримайся до 08:00! 🌙");
+
+  // Ігровий цикл: ~60 разів на секунду оновлюємо гру й малюємо її
+  const myId = ++loopId;
+  let last = performance.now();
+
+  function loop(now) {
+    if (myId !== loopId || !game.running) return;
+    const dt = Math.min((now - last) / 1000, 0.1); // скільки секунд минуло
+    last = now;
+    if (!game.paused) {
+      update(dt);
+      if (game.running) render();
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+  render();
+}
+
+// ---------- 9. Основні правила ----------
+
+// Множник балів: кожні 5 обслужених поспіль квартир → +1 (максимум x4)
+function multiplier() {
+  return Math.min(4, 1 + Math.floor(game.combo / 5));
+}
+
+// Чи може генератор зараз давати струм
+function canPower() {
+  return game.cooling <= 0 && game.fuel > 0;
+}
+
+// Поточне навантаження = сума потужностей увімкнених приладів
+function getLoad() {
+  let load = 0;
+  for (const a of game.apartments) {
+    if (a.state === "lit" || a.state === "waste") load += a.device.power;
+  }
+  return load;
+}
+
+// Нове прохання від випадкової квартири, де всі сплять
+function spawnRequest() {
+  const free = game.apartments.filter((a) => a.state === "sleep");
+  if (free.length === 0) return;
+
+  const a = pick(free);
+  const progress = game.time / NIGHT_LENGTH;
+
+  // З часом частіше просять «важкі» прилади
+  const heavyChance = 0.1 + progress * 0.3;
+  const wantHeavy = Math.random() < heavyChance; // «кидаємо монетку» один раз
+  const list = DEVICES.filter((d) => d.heavy === wantHeavy);
+  a.device = pick(list);
+
+  // З часом мешканці стають менш терплячими
+  a.patienceMax = game.cfg.patience * (a.device.heavy ? 1.2 : 1) * (1 - progress * 0.2);
+  a.patience = a.patienceMax;
+  a.timeTotal = rand(a.device.minTime, a.device.maxTime);
+  a.timeLeft = a.timeTotal;
+  a.state = "wait";
+  sounds.request();
+}
+
+// Клік по квартирі
+function toggleApartment(i) {
+  if (!game || !game.running || game.paused) return;
+  const a = game.apartments[i];
+
+  switch (a.state) {
+    case "wait": // увімкнути світло
+      if (!canPower()) {
+        toast(game.cooling > 0 ? "🔥 Генератор охолоджується…" : "⛽ Немає пального! Лови каністру");
+        sounds.error();
+        shake(a.el);
+        return;
+      }
+      a.state = "lit";
+      sounds.on();
+      break;
+
+    case "lit": // вимкнули раніше часу — мешканці знову чекають
+      a.state = "wait";
+      a.patience = a.patienceMax * 0.5;
+      floatText(a.el, "Ще не все!", "#fb923c");
+      sounds.off();
+      break;
+
+    case "waste": // вимкнули даремне світло — молодець!
+      a.state = "sleep";
+      game.score += 5;
+      game.stats.saved++;
+      floatText(a.el, "+5 економія", "#4ade80");
+      sounds.off();
+      break;
+
+    case "sleep":
+      floatText(a.el, "Тут сплять 😴", "#9aa3c7");
+      break;
+  }
+}
+
+// Мешканці отримали все, що хотіли
+function finishApartment(a) {
+  a.state = "waste"; // світло ще горить, поки гравець не вимкне
+  game.combo++;
+  const points = 10 * multiplier();
+  game.score += points;
+  game.stats.served++;
+  floatText(a.el, "+" + points + " 😊", "#ffd54a");
+  sounds.success();
+
+  if (multiplier() > game.lastMult) {
+    toast("🔥 Комбо! Множник балів x" + multiplier());
+  }
+  game.lastMult = multiplier();
+}
+
+// Мешканці не дочекалися
+function makeAngry(a) {
+  a.state = "angry";
+  a.angryTimer = 1.3;
+  game.hearts = Math.max(0, game.hearts - 1); // життя не можуть піти в мінус
+  game.combo = 0;
+  game.lastMult = 1;
+  game.stats.angry++;
+  floatText(a.el, "-❤️", "#f87171");
+  sounds.error();
+}
+
+// Генератор вимкнувся (перегрів або немає пального)
+function shutDown(reason) {
+  for (const a of game.apartments) {
+    if (a.state === "lit") {
+      a.state = "wait";
+      a.patience = a.patienceMax * 0.5;
+    } else if (a.state === "waste") {
+      a.state = "sleep";
+    }
+  }
+  game.combo = 0;
+  game.lastMult = 1;
+  sounds.lose();
+
+  if (reason === "heat") {
+    game.cooling = 4;
+    game.stats.overheats++;
+    toast("🔥 Перегрів! Генератор охолоджується 4 секунди");
+  } else {
+    game.fuelEmpty = true;
+    game.canisterTimer = Math.min(game.canisterTimer, 0.8);
+    toast("⛽ Пальне скінчилося! Лови каністру");
+  }
+}
+
+// Каністра з пальним
+function showCanister() {
+  const can = $("canister");
+  game.canisterLife = 5.5;
+  // з'являється зліва або справа від будинку
+  const left = Math.random() < 0.5 ? rand(3, 20) : rand(72, 88);
+  can.style.left = left + "%";
+  can.style.top = rand(15, 70) + "%";
+  can.classList.remove("hidden");
+}
+
+function pickCanister() {
+  if (!game || !game.running || game.paused || game.canisterLife <= 0) return;
+  game.fuel = Math.min(100, game.fuel + 45);
+  game.stats.refuels++;
+  game.canisterLife = 0;
+  game.canisterTimer = rand(9, 14);
+  $("canister").classList.add("hidden");
+  sounds.fuel();
+  if (game.fuelEmpty) {
+    game.fuelEmpty = false;
+    toast("✅ Пальне є — генератор знову працює!");
+  } else {
+    toast("⛽ +45% пального");
+  }
+}
+
+// ---------- 10. Оновлення гри (викликається кожен кадр) ----------
+
+function update(dt) {
+  game.time += dt;
+
+  // Настав ранок — перемога
+  if (game.time >= NIGHT_LENGTH) {
+    endGame(true);
+    return;
+  }
+
+  const progress = game.time / NIGHT_LENGTH;
+
+  // Нові прохання: що пізніше, то частіше
+  game.spawnTimer -= dt;
+  if (game.spawnTimer <= 0) {
+    spawnRequest();
+    game.spawnTimer = rand(game.cfg.spawnMin, game.cfg.spawnMax) * (1 - progress * 0.45);
+  }
+
+  // Кожна квартира
+  for (const a of game.apartments) {
+    if (a.state === "wait") {
+      a.patience -= dt;
+      if (a.patience <= 0) makeAngry(a);
+    } else if (a.state === "lit") {
+      a.timeLeft -= dt;
+      game.score += a.device.power * dt * multiplier(); // бали, поки світло корисне
+      if (a.timeLeft <= 0) finishApartment(a);
+    } else if (a.state === "waste") {
+      game.score = Math.max(0, game.score - 1.5 * dt); // штраф за даремне світло
+    } else if (a.state === "angry") {
+      a.angryTimer -= dt;
+      if (a.angryTimer <= 0) a.state = "sleep";
+    }
+  }
+
+  // Закінчилися життя — програш
+  if (game.hearts <= 0) {
+    endGame(false);
+    return;
+  }
+
+  // Генератор
+  const load = getLoad();
+  if (game.cooling > 0) {
+    game.cooling -= dt;
+    game.heat = Math.max(0, game.heat - 30 * dt);
+    if (game.cooling <= 0) {
+      game.cooling = 0;
+      toast("✅ Генератор охолов і знову працює");
+      sounds.fuel();
+    }
+  } else {
+    // Нагрів при перевантаженні, охолодження при нормі
+    if (load > game.cfg.capacity) {
+      game.heat += 22 * (load - game.cfg.capacity) * dt;
+      game.alarmTimer -= dt;
+      if (game.alarmTimer <= 0) {
+        sounds.alarm();
+        game.alarmTimer = 0.4;
+      }
+    } else {
+      game.heat = Math.max(0, game.heat - 12 * dt);
+    }
+    if (game.heat >= 100) {
+      game.heat = 100;
+      shutDown("heat");
+    }
+
+    // Витрата пального
+    game.fuel -= load * game.cfg.fuelUse * dt;
+    if (game.fuel <= 0) {
+      game.fuel = 0;
+      if (!game.fuelEmpty) shutDown("fuel");
+    }
+  }
+
+  // Каністра
+  if (game.canisterLife > 0) {
+    game.canisterLife -= dt;
+    if (game.canisterLife <= 0) {
+      $("canister").classList.add("hidden");
+      game.canisterTimer = rand(4, 7);
+    }
+  } else {
+    // коли пального мало, каністри з'являються вдвічі частіше
+    game.canisterTimer -= dt * (game.fuel < 30 ? 2 : 1);
+    if (game.canisterTimer <= 0) showCanister();
+  }
+}
+
+// ---------- 11. Малювання (оновлюємо сторінку) ----------
+
+function formatClock() {
+  const totalMinutes = 20 * 60 + (game.time / NIGHT_LENGTH) * 12 * 60;
+  const h = Math.floor(totalMinutes / 60) % 24;
+  const m = Math.floor((totalMinutes % 60) / 10) * 10;
+  return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
+}
+
+function render() {
+  const progress = game.time / NIGHT_LENGTH;
+
+  // Верхня панель
+  $("clock").textContent = formatClock();
+  $("score").textContent = Math.floor(game.score);
+  $("combo").textContent = "x" + multiplier();
+  $("combo").classList.toggle("hot", multiplier() > 1);
+  $("hearts").innerHTML = ico("heart").repeat(game.hearts) + ico("heart", "dim").repeat(MAX_HEARTS - game.hearts);
+  $("nightBar").style.width = progress * 100 + "%";
+
+  // Небо: місяць рухається, наприкінці світанок
+  $("moon").style.left = 80 - progress * 65 + "%";
+  $("dawn").style.opacity = Math.max(0, (progress - 0.7) / 0.3);
+
+  // Квартири
+  for (const a of game.apartments) {
+    a.el.className = "window " + a.state;
+
+    let icon = "";
+    let ratio = 0;
+    let color = "#4ade80";
+
+    if (a.state === "wait") {
+      icon = a.device.icon;
+      ratio = a.patience / a.patienceMax;
+      color = ratio > 0.5 ? "#4ade80" : ratio > 0.25 ? "#facc15" : "#f87171";
+    } else if (a.state === "lit") {
+      icon = a.device.icon;
+      ratio = a.timeLeft / a.timeTotal;
+      color = "#16a34a";
+    } else if (a.state === "waste") {
+      icon = "😴";
+    } else if (a.state === "angry") {
+      icon = "😡";
+    }
+
+    if (a.iconEl.dataset.k !== icon) { a.iconEl.dataset.k = icon; a.iconEl.innerHTML = iconHtml(icon); }
+    a.barEl.style.width = Math.max(0, ratio) * 100 + "%";
+    a.barEl.style.background = color;
+
+    const showBadge = a.device && a.device.power > 1 && ["wait", "lit", "waste"].includes(a.state);
+    a.badgeEl.textContent = showBadge ? "⚡" + a.device.power : "";
+    a.el.title = a.device && a.state !== "sleep" ? a.device.name : "";
+  }
+
+  // Генератор
+  const load = getLoad();
+  const cap = game.cfg.capacity;
+  $("loadText").textContent = load + " / " + cap;
+  const segs = $("loadSegments").children;
+  for (let i = 0; i < segs.length; i++) {
+    segs[i].classList.toggle("on", i < load);
+  }
+  $("heatBar").style.width = game.heat + "%";
+  $("fuelBar").style.width = game.fuel + "%";
+  $("fuelBar").classList.toggle("low", game.fuel < 25);
+
+  const status = $("genStatus");
+  if (game.cooling > 0) {
+    status.textContent = "🔥 Охолодження " + Math.ceil(game.cooling) + " с";
+    status.className = "gen-status bad";
+  } else if (game.fuel <= 0) {
+    status.textContent = "⛽ Немає пального";
+    status.className = "gen-status bad";
+  } else if (load > cap) {
+    status.textContent = "⚠️ Перевантаження!";
+    status.className = "gen-status warn";
+  } else {
+    status.textContent = "✅ Працює";
+    status.className = "gen-status";
+  }
+}
+
+// ---------- 12. Кінець гри ----------
+
+function endGame(win) {
+  game.running = false;
+  $("canister").classList.add("hidden");
+
+  let bonus = 0;
+  if (win) {
+    bonus = game.hearts * 50 + Math.round(game.fuel);
+    game.score += bonus;
+  }
+  const finalScore = Math.floor(game.score);
+
+  // Зірки: 1 — дожив до ранку, +1 — без втрати життів, +1 — без перегріву
+  let stars = 0;
+  if (win) {
+    stars = 1;
+    if (game.hearts === MAX_HEARTS) stars++;
+    if (game.stats.overheats === 0) stars++;
+  }
+
+  // Рекорд
+  const best = getBest(game.level);
+  const isRecord = finalScore > best;
+  if (isRecord) setBest(game.level, finalScore);
+
+  $("endTitle").textContent = win ? "🌅 Ранок настав!" : "😡 Мешканці обурені!";
+  $("endText").textContent = win
+    ? "Ти протримав будинок усю ніч. Бонус за життя і пальне: +" + bonus
+    : "Занадто багато квартир лишилися без світла. Спробуй ще раз!";
+  $("endStars").textContent = "⭐".repeat(stars) + "☆".repeat(3 - stars);
+  $("endRecord").textContent = isRecord ? "🏆 Новий рекорд!" : "Рекорд: " + Math.max(best, finalScore);
+
+  $("endStats").innerHTML = `
+    <div class="stat"><b>${finalScore}</b><span>балів</span></div>
+    <div class="stat"><b>${game.stats.served}</b><span>квартир обслуговано</span></div>
+    <div class="stat"><b>${game.stats.saved}</b><span>разів зекономив світло</span></div>
+    <div class="stat"><b>${game.stats.refuels}</b><span>каністр підібрано</span></div>
+    <div class="stat"><b>${game.stats.angry}</b><span>квартир розсердилось</span></div>
+    <div class="stat"><b>${game.stats.overheats}</b><span>перегрівів</span></div>`;
+
+  $("endScreen").classList.remove("hidden");
+  win ? sounds.win() : sounds.lose();
+}
+
+// ---------- 13. Меню і пауза ----------
+
+function showMenu() {
+  if (game) game.running = false;
+  for (const level of ["easy", "normal", "hard"]) {
+    $("best-" + level).textContent = "Рекорд: " + getBest(level);
+  }
+  $("pauseScreen").classList.add("hidden");
+  $("endScreen").classList.add("hidden");
+  $("menu").classList.remove("hidden");
+}
+
+function togglePause() {
+  if (!game || !game.running) return;
+  game.paused = !game.paused;
+  $("pauseScreen").classList.toggle("hidden", !game.paused);
+  $("btnPause").textContent = game.paused ? "▶️" : "⏸";
+}
+
+// ---------- 14. Кнопки та клавіатура ----------
+
+document.querySelectorAll("[data-level]").forEach((btn) => {
+  btn.addEventListener("click", () => startGame(btn.dataset.level));
+});
+
+$("btnPause").addEventListener("click", togglePause);
+$("btnResume").addEventListener("click", togglePause);
+$("btnToMenu").addEventListener("click", showMenu);
+$("btnMenu").addEventListener("click", showMenu);
+$("btnAgain").addEventListener("click", () => startGame(game.level));
+$("canister").addEventListener("click", pickCanister);
+
+$("btnSound").addEventListener("click", () => {
+  soundOn = !soundOn;
+  $("btnSound").textContent = soundOn ? "🔊" : "🔇";
+});
+
+document.addEventListener("keydown", (e) => {
+  if (!game || !game.running) return;
+  if (e.key >= "1" && e.key <= "9") {
+    toggleApartment(Number(e.key) - 1);
+  } else if (e.key === " " || e.key === "p" || e.key === "з") {
+    e.preventDefault();
+    togglePause();
+  }
+});
+
+// Якщо гравець перейшов на іншу вкладку — ставимо паузу
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && game && game.running && !game.paused) togglePause();
+});
+
+// ---------- 15. Запуск ----------
+createStars();
+showMenu();
+</script>
+</body>
+</html>
